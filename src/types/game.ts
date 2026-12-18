@@ -1,7 +1,7 @@
 export type GameMode = "teams" | "individual";
 export type RoundType = "complete_lyrics" | "write_title";
 export type GameStatus = "lobby" | "playing" | "revealed" | "results";
-export type PlaybackAction = "play" | "pause" | "restart";
+export type PlaybackAction = "idle" | "play" | "pause" | "restart";
 
 export interface Participant {
   id: string;
@@ -53,8 +53,8 @@ export interface GameState {
   roundNumber: number;
   currentSongIndex: number;
   activeParticipantIndex?: number;
-  selectedOption?: string;
-  lastAnswerCorrect?: boolean;
+  selectedOption?: string | null;
+  lastAnswerCorrect?: boolean | null;
   isAnswerRevealed: boolean;
   status: GameStatus;
   playback: PlaybackCommand;
