@@ -1,4 +1,4 @@
-import { getSessionState } from "@/lib/session-store";
+import { getGameState } from "@/lib/session-store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       };
 
       safeEnqueue("retry: 1500\n\n");
-      safeEnqueue(`data: ${JSON.stringify(getSessionState())}\n\n`);
+      safeEnqueue(`data: ${JSON.stringify(getGameState())}\n\n`);
 
       heartbeatTimer = setInterval(() => {
         safeEnqueue(`: ping ${Date.now()}\n\n`);
