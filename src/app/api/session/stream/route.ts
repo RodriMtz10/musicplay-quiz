@@ -1,59 +1,66 @@
-import { getGameState, subscribeGameState } from '@/lib/session-store';
+import { getSessionState } from "@/lib/session-store";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const STREAM_LIFETIME_MS = 25_000;
+const HEARTBEAT_MS = 5_000;
 
 export async function GET(request: Request) {
   const encoder = new TextEncoder();
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let lifetimeTimer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
 
-  let isClosed = false;
-  let keepAlive: ReturnType<typeof setInterval> | null = null;
-  let unsubscribe: (() => void) | null = null;
-
-  const cleanup = () => {
-    if (isClosed) return;
-    isClosed = true;
-    if (keepAlive) {
-      clearInterval(keepAlive);
-      keepAlive = null;
-    }
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-  };
-
-  const stream = new ReadableStream({
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const safeEnqueue = (chunk: string) => {
-        if (isClosed) return;
+        if (closed) return;
         try {
           controller.enqueue(encoder.encode(chunk));
         } catch {
-          cleanup();
+          closed = true;
         }
       };
 
-      // Enviar estado inicial al conectarse
-      safeEnqueue(`data: ${JSON.stringify(getGameState())}\n\n`);
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        if (lifetimeTimer) clearTimeout(lifetimeTimer);
+        try {
+          controller.close();
+        } catch {
+          // Stream ya cerrado
+        }
+      };
 
-      unsubscribe = subscribeGameState((state) => {
-        safeEnqueue(`data: ${JSON.stringify(state)}\n\n`);
-      });
+      safeEnqueue("retry: 1500\n\n");
+      safeEnqueue(`data: ${JSON.stringify(getSessionState())}\n\n`);
 
-      keepAlive = setInterval(() => {
-        safeEnqueue(': keepalive\n\n');
-      }, 15000);
+      heartbeatTimer = setInterval(() => {
+        safeEnqueue(`: ping ${Date.now()}\n\n`);
+      }, HEARTBEAT_MS);
 
-      request.signal.addEventListener('abort', cleanup);
+      lifetimeTimer = setTimeout(() => {
+        cleanup();
+      }, STREAM_LIFETIME_MS);
+
+      request.signal.addEventListener("abort", cleanup, { once: true });
     },
     cancel() {
-      cleanup();
+      closed = true;
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (lifetimeTimer) clearTimeout(lifetimeTimer);
     },
   });
 
   return new Response(stream, {
     headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     },
   });
 }
