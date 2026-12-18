@@ -1,4 +1,4 @@
-import { getGameState } from "@/lib/session-store";
+import { getGameStateAsync } from "@/lib/session-store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -8,6 +8,8 @@ const HEARTBEAT_MS = 5_000;
 
 export async function GET(request: Request) {
   const encoder = new TextEncoder();
+  const initialState = await getGameStateAsync();
+
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let lifetimeTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
@@ -36,7 +38,7 @@ export async function GET(request: Request) {
       };
 
       safeEnqueue("retry: 1500\n\n");
-      safeEnqueue(`data: ${JSON.stringify(getGameState())}\n\n`);
+      safeEnqueue(`data: ${JSON.stringify(initialState)}\n\n`);
 
       heartbeatTimer = setInterval(() => {
         safeEnqueue(`: ping ${Date.now()}\n\n`);

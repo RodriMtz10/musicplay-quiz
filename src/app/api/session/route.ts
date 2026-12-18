@@ -1,133 +1,55 @@
-import { NextResponse } from 'next/server';
-import { getGameState, updateGameState } from '@/lib/session-store';
-import { GameState } from '@/types/game';
+import { NextResponse } from "next/server";
+import { getGameStateAsync, updateGameStateAsync } from "@/lib/session-store";
+import type { GameState } from "@/types/game";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json(getGameState());
+  const state = await getGameStateAsync();
+  return NextResponse.json(state);
 }
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
-      type:
-        | 'SET_STATE'
-        | 'ADD_SCORE'
-        | 'PLAYBACK'
-        | 'NEXT_SONG'
-        | 'REVEAL_ANSWER'
-        | 'SELECT_OPTION'
-        | 'SET_STATUS';
-      payload?: unknown;
+      type?: string;
+      payload?: Partial<GameState>;
     };
 
-    const next = updateGameState((prev) => {
-      switch (body.type) {
-        case 'SET_STATE':
-          return {
-            ...prev,
-            ...(body.payload as Partial<GameState>),
-            selectedOption: null,
-            lastAnswerCorrect: null,
-          };
+    if (body?.type === "SET_STATE" && body.payload) {
+      const next = await updateGameStateAsync((prev) => ({
+        ...prev,
+        ...body.payload,
+      }));
+      return NextResponse.json(next);
+    }
 
-        case 'ADD_SCORE': {
-          const { participantId, delta } = (body.payload ?? {}) as {
-            participantId?: string;
-            delta?: number;
-          };
-          if (!participantId || typeof delta !== 'number') return prev;
-          return {
-            ...prev,
-            participants: prev.participants.map((p) =>
-              p.id === participantId ? { ...p, score: Math.max(0, p.score + delta) } : p
-            ),
-          };
-        }
+    if (body?.type === "RESET_SCORES") {
+      const next = await updateGameStateAsync((prev) => ({
+        ...prev,
+        participants: prev.participants.map((p) => ({ ...p, score: 0 })),
+      }));
+      return NextResponse.json(next);
+    }
 
-        case 'PLAYBACK': {
-          const action = ((body.payload ?? {}) as { action?: GameState['playback']['action'] }).action ?? 'idle';
-          return {
-            ...prev,
-            playback: { action, nonce: Date.now() },
-          };
-        }
+    if (body?.type === "PLAYBACK" && body.payload?.playback) {
+      const next = await updateGameStateAsync((prev) => ({
+        ...prev,
+        playback: body.payload!.playback!,
+      }));
+      return NextResponse.json(next);
+    }
 
-        case 'SELECT_OPTION': {
-          const { option, participantId } = (body.payload ?? {}) as {
-            option?: string;
-            participantId?: string;
-          };
-          const currentSong = prev.songs[prev.currentSongIndex];
-          if (!currentSong || !option) return prev;
-
-          const isCorrect = option === currentSong.title;
-          const updatedParticipants =
-            isCorrect && participantId
-              ? prev.participants.map((p) =>
-                  p.id === participantId ? { ...p, score: p.score + prev.pointsPerCorrect } : p
-                )
-              : prev.participants;
-
-          return {
-            ...prev,
-            participants: updatedParticipants,
-            selectedOption: option,
-            lastAnswerCorrect: isCorrect,
-            isAnswerRevealed: true,
-            status: 'revealed',
-            playback: { action: 'restart', nonce: Date.now() },
-          };
-        }
-
-        case 'REVEAL_ANSWER':
-          return {
-            ...prev,
-            isAnswerRevealed: true,
-            status: 'revealed',
-            playback: { action: 'restart', nonce: Date.now() },
-          };
-
-        case 'NEXT_SONG': {
-          const nextIndex = prev.currentSongIndex + 1;
-          if (nextIndex >= prev.songs.length) {
-            return {
-              ...prev,
-              status: 'results',
-              isAnswerRevealed: false,
-              selectedOption: null,
-              lastAnswerCorrect: null,
-              playback: { action: 'pause', nonce: Date.now() },
-            };
-          }
-          return {
-            ...prev,
-            currentSongIndex: nextIndex,
-            roundNumber: prev.roundNumber + 1,
-            isAnswerRevealed: false,
-            selectedOption: null,
-            lastAnswerCorrect: null,
-            status: 'playing',
-            playback: { action: 'pause', nonce: Date.now() },
-          };
-        }
-
-        case 'SET_STATUS': {
-          const status = ((body.payload ?? {}) as { status?: GameState['status'] }).status;
-          if (!status) return prev;
-          return { ...prev, status };
-        }
-
-        default:
-          return prev;
-      }
-    });
-
+    // Fallback: si mandan un objeto parcial sin "type", lo mezcla con el estado actual
+    const next = await updateGameStateAsync((prev) => ({
+      ...prev,
+      ...(body.payload ?? (body as Partial<GameState>)),
+    }));
     return NextResponse.json(next);
-  } catch (error) {
-    console.error('Error en POST /api/session:', error);
+  } catch {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Error interno en /api/session' },
-      { status: 500 }
+      { error: "No se pudo actualizar el estado de la sesión." },
+      { status: 400 }
     );
   }
 }
