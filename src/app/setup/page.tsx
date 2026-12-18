@@ -229,7 +229,9 @@ export default function SetupPage() {
       );
     };
 
-    const fromMySongs = shuffleArray(songList.map((s) => s.title));
+    const fromMySongs = shuffleArray(
+      songList.filter((s) => s.id !== currentId).map((s) => s.title)
+    );
     const fromSearch = shuffleArray(
       searchResults.filter((r) => r.id !== currentId).map((r) => r.title)
     );
@@ -321,20 +323,19 @@ export default function SetupPage() {
     setSaving(true);
     setSavedNotice(false);
     try {
-      const updatedSongs: Song[] = songs.map((song) => {
+      const shuffledPool = shuffleArray(songs);
+      const randomizedSongs: Song[] = shuffledPool.map((song) => {
         const [wrong1, wrong2] = buildWrongOptions(
           song.title,
           song.artist,
           song.id,
-          songs
+          shuffledPool
         );
         return {
           ...song,
           options: shuffleOptions([song.title, wrong1, wrong2]),
         };
       });
-
-      setSongs(updatedSongs);
 
       const res = await fetch("/api/session", {
         method: "POST",
@@ -348,15 +349,15 @@ export default function SetupPage() {
             pointsPerCorrect,
             participants: participants.map((p) => ({ ...p, score: 0 })),
             genres,
-            songs: updatedSongs,
-            totalRounds: updatedSongs.length || 1,
+            songs: randomizedSongs,
+            totalRounds: randomizedSongs.length || 1,
             roundNumber: 1,
             currentSongIndex: 0,
             activeParticipantIndex: 0,
             selectedOption: undefined,
             lastAnswerCorrect: undefined,
             isAnswerRevealed: false,
-            status: updatedSongs.length > 0 ? "playing" : "lobby",
+            status: randomizedSongs.length > 0 ? "playing" : "lobby",
             playback: { action: "pause", nonce: Date.now() },
           },
         }),
@@ -808,15 +809,16 @@ export default function SetupPage() {
                         &ldquo;{song.lyrics}&rdquo;
                       </p>
                       <p className="mt-1 truncate text-[11px] text-gray-500">
-                        Opciones: {song.options.join(" · ")}
+                        Opciones: {(song.options ?? []).join(" · ")}
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => removeSong(song.id)}
-                      className="rounded-lg p-2 text-gray-500 hover:bg-white/10 hover:text-rose-400"
-                      aria-label="Eliminar canción"
+                      className="rounded-lg p-1.5 text-gray-500 transition hover:bg-white/10 hover:text-rose-400"
+                      aria-label={`Eliminar ${song.title}`}
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 ))}
