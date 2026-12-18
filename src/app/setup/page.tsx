@@ -108,6 +108,7 @@ export default function SetupPage() {
   const [clipDuration, setClipDuration] = useState(15);
 
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
@@ -317,6 +318,35 @@ export default function SetupPage() {
 
   const removeSong = (id: string) => {
     setSongs((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const clearSongs = async () => {
+    if (songs.length === 0) return;
+    setClearing(true);
+    try {
+      setSongs([]);
+      await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "SET_STATE",
+          payload: {
+            songs: [],
+            totalRounds: 1,
+            roundNumber: 1,
+            currentSongIndex: 0,
+            activeParticipantIndex: 0,
+            selectedOption: undefined,
+            lastAnswerCorrect: undefined,
+            isAnswerRevealed: false,
+            status: "lobby",
+            playback: { action: "pause", nonce: Date.now() },
+          },
+        }),
+      });
+    } finally {
+      setClearing(false);
+    }
   };
 
   const saveSession = async () => {
@@ -766,9 +796,26 @@ export default function SetupPage() {
           )}
 
           <div className="mt-8 border-t border-white/[0.08] pt-6">
-            <h3 className="mb-3 text-sm font-bold text-gray-300">
-              Canciones en la partida ({songs.length})
-            </h3>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-gray-300">
+                Canciones en la partida ({songs.length})
+              </h3>
+              {songs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearSongs}
+                  disabled={clearing}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  {clearing ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={13} />
+                  )}
+                  Limpiar canciones
+                </button>
+              )}
+            </div>
             {songs.length === 0 ? (
               <p className="text-xs text-gray-500">
                 Aún no hay canciones agregadas. Busca un artista en Spotify y pulsa &ldquo;Agregar automático&rdquo;.
